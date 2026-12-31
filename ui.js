@@ -1,4 +1,4 @@
-// The Rambunctious Road Trip screen. Places and clues are in places.js, the trip is planned in trip.js.
+// The Rambunctious Road Trip screen. Clues are in countries.js and places.js, the trip is planned in trip.js, and globe.js draws the world.
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -8,7 +8,7 @@
   const FAMILY = ['👨 "I am NOT lost! This is a shortcut!"', '👩 "Who put a fish in my purse?"', '🧒 "Are we there yet? Are we there yet?"', '👶 "BLAAAAARP!"',
     '👵 "Turn the music UP!"', '🐶 "WOOF! WOOF WOOF WOOF!"', '🧒 "I need to pee. Again."', '👨 "Everybody back in the car!"', '👩 "Stop licking the window!"',
     '👵 "I packed 40 sandwiches!"', '🧒 "The dog ate the map!"', '👶 "Vroom vroom!"', '👨 "Who honked? It wasn\'t me!"', '👩 "No wrestling in the back seat!"'];
-  const FREEZE = 3, BUZZ = 8, SHOW = 4;   // seconds: after a wrong tap, to answer after pressing your colour, and showing where they were
+  const FREEZE = 3, BUZZ = 12, SHOW = 4;   // seconds: after a wrong tap, to answer after pressing your colour, and showing where they were
 
   let setup = [{ color: 0, cpu: -1 }], localSetup = setup;   // cpu: -1 is a person, 0-4 is a computer level
   let net = null;   // online: { st, me, game }
@@ -57,7 +57,7 @@
     // Whoever is tapping when there's only one person on this device.
     S.me = net ? net.me : S.mode === 'solo' ? setup.findIndex(s => s.cpu < 0) : -1;
     screen('game'); $('quit').textContent = net ? 'Leave the room' : 'Back to menu';
-    $('land').setAttribute('d', WORLD); $('trail').replaceChildren();
+    S.trail = []; Globe.show({ trail: S.trail, selected: null, found: null, region: null, wrong: new Set() });
     drawBuzz(); drive();
     const id = run, timer = setInterval(() => { if (id !== run) clearInterval(timer); else tick(); }, 100);
   }
@@ -68,45 +68,53 @@
   }
 
   // ---------- A round: the car drives off, clues come in, somebody finds it ----------
-  function carAt(place, jump) {
-    const c = $('car'), p = PLACES[place];
-    c.classList.toggle('jump', !!jump); c.style.left = p.x / 10.8 + '%'; c.style.top = p.y / 4.26 + '%';
-    if (jump) void c.offsetWidth;
-  }
+  let parked = null;   // the place the car is at, or null when nobody knows
+  function parkCar(place) { parked = place; $('car').classList.toggle('hide', !place); Globe.redraw(); }
+  Globe.onDraw(() => {
+    if (!parked) return;
+    const p = Globe.where(parked.lat, parked.lon);
+    $('car').style.left = p.x + 'px'; $('car').style.top = p.y + 'px'; $('car').classList.toggle('hide', !p.front);
+  });
   function say(big, small) {
     $('say').hidden = false; $('say').replaceChildren(el('b', '', big), document.createTextNode(small || ''));
   }
 
   function drive() {
     S.phase = 'drive'; S.stop = S.trip.stop(S.n);
-    $('pins').replaceChildren(); $('spots').replaceChildren(); $('cluelist').replaceChildren(); $('wait').textContent = ''; $('msg').textContent = '';
+    S.out = new Set(); S.pick = null; Globe.show({ selected: null, found: null, region: null, wrong: S.out }); drawPick(); $('cluelist').replaceChildren(); $('wait').textContent = ''; $('msg').textContent = '';
     $('round').textContent = `Stop number ${S.n + 1}`;
     drawScores(); setBuzz();
-    carAt(S.stop.from, true); $('car').classList.remove('hide');
-    say('VROOOOM!', S.n ? `They're leaving ${PLACES[S.stop.from].name}...` : `The trip starts in ${PLACES[S.stop.from].name}!`);
-    later(1.6, () => { $('car').classList.add('hide'); });
+    const from = PLACES[S.stop.from];
+    parkCar(from); Globe.fly(from.lat, from.lon, 1.6, S.n ? 0.6 : 0.01);
+    say('VROOOOM!', S.n ? `They're leaving ${from.name}...` : `The trip starts in ${from.name}!`);
+    later(1.6, () => { parkCar(null); Globe.fly(from.lat, from.lon, 1, 0.6); });
     later(2.2, hunt);
   }
 
   function hunt() {
-    Object.assign(S, { phase: 'hunt', t: 0, shown: 0, frozen: 0, buzz: null, locked: new Set(), out: new Set(), last: performance.now() });
+    Object.assign(S, { phase: 'hunt', t: 0, shown: 0, frozen: 0, buzz: null, locked: new Set(), last: performance.now() });
     S.bots = setup.map(s => s.cpu >= 0 ? Trip.cpuTime(s.cpu) : Infinity);
     $('say').hidden = true;
-    $('pins').replaceChildren(...S.stop.choices.map((c, i) => {
-      const b = btn(i + 1, () => guess(c), 'pin'); b.dataset.c = c; b.title = PLACES[c].name; b.setAttribute('aria-label', PLACES[c].name);
-      b.style.left = PLACES[c].x / 10.8 + '%'; b.style.top = PLACES[c].y / 4.26 + '%'; return b;
-    }));
-    $('spots').replaceChildren(...S.stop.choices.map((c, i) => {
-      const b = btn('', () => guess(c), 'spot'); b.dataset.c = c; b.append(el('i', '', i + 1), PLACES[c].name); return b;
-    }));
     setChoices(); setBuzz(); tick(); caughtUp();
   }
 
   const canTap = () => S.phase === 'hunt' && (S.mode === 'share' ? !!S.buzz : S.frozen <= 0);
-  function setChoices() {
-    const on = canTap();
-    document.querySelectorAll('.pin, .spot').forEach(b => { const no = S.out.has(+b.dataset.c); b.disabled = !on || no; b.classList.toggle('no', no); });
+  function setChoices() { drawPick(); }
+  // The bar under the globe: the country that's picked, and the button to look there.
+  function drawPick() {
+    const c = S.pick, can = canTap(), hunting = S.phase === 'hunt';
+    $('pick').classList.toggle('empty', !c);
+    $('pickname').textContent = !hunting ? '' : c ? c.name + (c.real ? '' : " isn't on this trip") : 'Tap any country!';
+    $('look').hidden = !hunting || !c || !c.real; $('look').disabled = !can || (c && S.out.has(c.name));
+    $('look').textContent = c && S.out.has(c.name) ? 'Not here!' : can ? "They're here!" : S.mode === 'share' ? 'Press your colour first' : `Wait ${Math.max(1, Math.ceil(S.frozen))}...`;
   }
+  Globe.onTap((country, real) => {
+    if (!S || S.phase !== 'hunt') return;
+    // Tapping a picked country again is the same as pressing the button.
+    if (country && real && S.pick && S.pick.name === country && canTap()) { guess(country); return; }
+    S.pick = country ? { name: country, real } : null;
+    Globe.show({ selected: country }); drawPick();
+  });
 
   function tick() {
     const now = performance.now(), dt = (now - S.last) / 1000;
@@ -119,16 +127,17 @@
       return;
     }
     S.t += dt; S.total += dt;
-    const clues = Trip.cluesAt(S.t);
+    const list = PLACES[S.stop.at].clues, clues = Trip.cluesAt(S.t, list.length);
     while (S.shown < clues) {
-      $('cluelist').append(el('div', 'clue', `${['🔍', '📸', '📣'][S.shown]} ${PLACES[S.stop.at].clues[S.shown]}`)); S.shown++;
+      $('cluelist').append(el('div', 'clue', `${S.shown === list.length - 1 ? '🌍' : ['🔍', '📸', '📣'][S.shown]} ${list[S.shown]}`)); S.shown++;
+      if (S.shown === list.length) Globe.show({ region: PLACES[S.stop.at].region });
       if (S.locked.size) { S.locked.clear(); setBuzz(); }
     }
-    $('wait').textContent = S.shown < 3 ? `Next clue in ${Math.ceil(S.shown * Trip.CLUE_EVERY - S.t)}` : "That's all the clues!";
+    $('wait').textContent = S.shown < list.length ? `Next clue in ${Math.ceil(S.shown * Trip.CLUE_EVERY - S.t)}` : "That's all the clues!";
     if (S.mode === 'solo' && setup.length === 1) $('round').textContent = `Stop number ${S.n + 1} · ⏱️ ${clock(S.total)}`;
     if (S.frozen > 0) {
-      S.frozen -= dt; $('msg').textContent = `Not there! Wait ${Math.max(1, Math.ceil(S.frozen))}...`;
-      if (S.frozen <= 0) { $('msg').textContent = ''; setChoices(); }
+      S.frozen -= dt; if (S.frozen <= 0) S.frozen = 0;
+      drawPick();
     }
     if (net && !Online.isHost()) return;   // online, the room maker's device plays for the computers
     const bot = S.bots.findIndex(t => t <= S.t);
@@ -137,19 +146,20 @@
 
   function guess(c) {
     if (!canTap() || S.out.has(c)) return;
-    if (c === S.stop.at) found(S.mode === 'share' ? S.buzz.who : S.me); else wrong(c);
+    if (c === PLACES[S.stop.at].country) found(S.mode === 'share' ? S.buzz.who : S.me); else wrong(c);
   }
   function wrong(c) {
-    if (c != null) S.out.add(c);
+    if (c != null) { S.out.add(c); S.pick = null; Globe.show({ selected: null }); }
+    const hint = c == null ? '' : `Not ${c}! ${Trip.hint(c, PLACES[S.stop.at].country)}`;
     if (S.mode === 'share') {
-      $('msg').textContent = c == null ? `Time's up, ${name(S.buzz.who)}!` : `Nope! Not in ${PLACES[c].name}!`;
+      $('msg').textContent = c == null ? `Time's up, ${name(S.buzz.who)}!` : hint;
       S.locked.add(S.buzz.who); S.buzz = null;
       // Everybody's out? Bring the next clue right away, or let everybody try again if there aren't any more.
       if (setup.every((s, i) => s.cpu >= 0 || S.locked.has(i))) {
-        if (S.shown < 3) S.t = S.shown * Trip.CLUE_EVERY; else S.locked.clear();
+        if (S.shown < PLACES[S.stop.at].clues.length) S.t = S.shown * Trip.CLUE_EVERY; else S.locked.clear();
       }
       setBuzz();
-    } else S.frozen = FREEZE;
+    } else { S.frozen = FREEZE; $('msg').textContent = hint; }
     setChoices();
   }
 
@@ -176,12 +186,10 @@
     const place = PLACES[S.stop.at];
     S.phase = 'found'; S.buzz = null; S.scores[who]++;
     setChoices(); setBuzz(); drawScores(); $('wait').textContent = ''; $('msg').textContent = '';
-    document.querySelectorAll('.pin, .spot').forEach(b => { if (+b.dataset.c === S.stop.at) { b.classList.add('yes'); if (b.classList.contains('pin')) b.textContent = place.pic; } });
-    const a = PLACES[S.stop.from], line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    line.setAttribute('d', `M${a.x} ${a.y}Q${(a.x + place.x) / 2} ${(a.y + place.y) / 2 - Math.abs(a.x - place.x) * 0.2} ${place.x} ${place.y}`);
-    $('trail').append(line); while ($('trail').children.length > 10) $('trail').firstChild.remove();
-    carAt(S.stop.at, true); $('car').classList.remove('hide');
-    say(`${setup.length > 1 ? name(who) : 'You'} found them in ${place.name}! ${place.pic}`, FAMILY[(S.n * 5 + S.stop.at) % FAMILY.length]);
+    const a = PLACES[S.stop.from];
+    S.trail.push([Globe.unit(a.lon, a.lat), Globe.unit(place.lon, place.lat)]); if (S.trail.length > 10) S.trail.shift();
+    Globe.show({ selected: null, found: place.country, region: null }); parkCar(place); Globe.fly(place.lat, place.lon, 2.6, 1);
+    say(`${setup.length > 1 ? name(who) : 'You'} found them in ${place.name}! ${place.pic}${place.name.includes(place.country) || place.name.endsWith(', USA') ? '' : ` That's in ${place.country}!`}`, FAMILY[(S.n * 5 + S.stop.at) % FAMILY.length]);
     later(SHOW, () => { if (S.scores[who] >= Trip.GOAL) finish(who); else { S.n++; drive(); } });
   }
 
@@ -271,6 +279,8 @@
     connect(() => Online.join(code, onRoom));
   };
   $('lobbyleave').onclick = () => menu();
+  $('look').onclick = () => { if (S && S.pick) guess(S.pick.name); };
+  $('zoomin').onclick = () => Globe.zoomBy(1.6); $('zoomout').onclick = () => Globe.zoomBy(1 / 1.6);
   $('start').onclick = start; $('quit').onclick = () => menu();
   drawSetup();
 })();
