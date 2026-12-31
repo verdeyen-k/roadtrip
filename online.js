@@ -2,7 +2,7 @@
 // round (-1 means the time ran out). Whoever's answer gets to the room first wins the round. Players are only colours: no names and no chat.
 (function (root) {
   'use strict';
-  const VERSION = 2, ROOMS = 'roadtrip/rooms', MAX = 4, COLORS = 8;
+  const VERSION = 3, ROOMS = 'roadtrip/rooms', MAX = 4, COLORS = 8;
   const NO_SERVER = "Can't reach the game server. Check the internet connection.";
   const db = root.firebase ? (firebase.initializeApp({
     apiKey: 'AIzaSyAsJboNGVuESMhkivllUD0o8MUB5LUCMRQ',
@@ -32,7 +32,7 @@
   }
   const nice = text => Object.assign(new Error(text), { nice: true });
 
-  async function create(mins, onChange) {
+  async function create(mins, who, onChange) {
     if (!db) throw new Error(NO_SERVER);
     try {
       let code, ref;
@@ -40,13 +40,13 @@
         code = genCode(); ref = db.ref(`${ROOMS}/${code}`);
         if (!(await soon(ref.get())).exists()) break;
       }
-      await soon(ref.set({ host: myId, v: VERSION, created: firebase.database.ServerValue.TIMESTAMP, phase: 'lobby', mins, players: { [myId]: 0 } }));
+      await soon(ref.set({ host: myId, v: VERSION, created: firebase.database.ServerValue.TIMESTAMP, phase: 'lobby', mins, players: { [myId]: 0 }, who: { [myId]: who } }));
       ref.onDisconnect().remove();
       enter(code, ref, true, onChange);
     } catch (e) { throw new Error(friendly(e)); }
   }
 
-  async function join(code, onChange) {
+  async function join(code, who, onChange) {
     if (!db) throw new Error(NO_SERVER);
     try {
       const ref = db.ref(`${ROOMS}/${code}`), st = (await soon(ref.get())).val();
@@ -62,6 +62,7 @@
       }));
       if (!res.committed || !res.snapshot.exists()) throw nice('That room is full.');
       ref.child(`players/${myId}`).onDisconnect().remove();
+      ref.child(`who/${myId}`).set(who);
       enter(code, ref, false, onChange);
     } catch (e) { throw new Error(friendly(e)); }
   }
@@ -108,9 +109,9 @@
 
   // The room maker starts a game (or the next one) with everybody who's here.
   function begin(st) {
-    const used = Object.values(st.players), seats = Object.keys(st.players).slice(0, MAX).map(id => ({ id, color: st.players[id] }));
-    list(st.bots).slice(0, MAX - seats.length).forEach(cpu => { const color = freeColor(used); used.push(color); seats.push({ cpu, color }); });
-    return room.ref.update({ phase: 'play', seats, seed: Math.floor(Math.random() * 4294967296), game: Date.now(), wins: null });
+    const used = Object.values(st.players), seats = Object.keys(st.players).slice(0, MAX).map(id => ({ id, color: st.players[id], who: (st.who || {})[id] || 0 }));
+    list(st.bots).slice(0, MAX - seats.length).forEach(cpu => { const color = freeColor(used); used.push(color); seats.push({ cpu, color, who: Math.floor(Math.random() * 6) }); });
+    return room.ref.update({ phase: 'play', seats, seed: Math.floor(Math.random() * 4294967296), game: Date.now(), wins: null, loud: null });
   }
 
   // Say that this seat found the family in round n. Only the first one counts.
@@ -123,6 +124,9 @@
   root.Online = {
     myId, MAX, list, create, join, leave, nextColor, begin, claim,
     code: () => room && room.code, isHost: () => !!room && room.host,
+    setWho: who => room && room.ref.child(`who/${myId}`).set(who),
+    // Grandma's music, so every device hears it
+    loud: key => room && room.ref.child(`loud/${key}`).set(true),
     setMins: mins => room && room.ref.child('mins').set(mins),
     setBots: bots => room && room.ref.child('bots').set(bots)
   };

@@ -6,7 +6,7 @@
   const canvas = document.getElementById('globe'), ctx = canvas.getContext('2d');
   const view = { lat: 20, lon: 0, zoom: 1 };
   let w = 0, h = 0, R = 1, dirty = false, flight = null, onTap = () => {}, onDraw = () => {};
-  let look = { selected: null, wrong: new Set(), found: null, region: null, trail: [] };
+  let look = { selected: null, wrong: new Set(), found: null, region: null, trail: [], arrow: null };
 
   // ---------- Getting the shapes ready ----------
   const unit = (lon, lat) => [Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(lon * RAD)];
@@ -127,6 +127,14 @@
     ctx.setLineDash([7, 6]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath();
     look.trail.forEach(([a, b]) => { let pen = false; for (let k = 0; k <= 30; k++) { const [x, y, z] = spot(between(a, b, k / 30)); if (z < 0) pen = false; else { pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; } } });
     ctx.stroke(); ctx.setLineDash([]);
+    if (look.arrow) {   // the dog's arrow
+      const [from, to] = look.arrow, a = spot(from), b = spot(to), c = spot(between(from, to, 0.9));
+      if (a[2] > 0 && b[2] > 0) {
+        const t = Math.atan2(b[1] - c[1], b[0] - c[0]), arrow = () => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); for (let k = 1; k <= 10; k++) { const p = spot(between(from, to, k / 10)); ctx.lineTo(p[0], p[1]); }
+          [2.5, -2.5].forEach(s => { ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] + 20 * Math.cos(t + s), b[1] + 20 * Math.sin(t + s)); }); ctx.stroke(); };
+        ctx.lineCap = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; arrow(); ctx.strokeStyle = '#e0301e'; ctx.lineWidth = 6; arrow(); ctx.lineCap = 'butt';
+      }
+    }
     // A little shade makes it look round.
     const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
     g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(10,30,70,.42)');
@@ -199,7 +207,7 @@
   });
 
   root.Globe = {
-    unit, zoomBy, redraw,
+    unit, zoomBy, redraw, between,
     // Change what's lit up: selected, wrong, found, region, trail
     show(o) { Object.assign(look, o); redraw(); },
     fly(lat, lon, zoom, secs) { flight = { a: unit(view.lon, view.lat), b: unit(lon, lat), za: view.zoom, zb: clampZoom(zoom), start: performance.now(), ms: Math.max(1, secs * 1000) }; redraw(); },

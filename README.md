@@ -19,6 +19,18 @@ Play it at **https://verdeyengames.com/roadtrip/**, or open `index.html` in a br
 - **Out of Time:** pick 2, 3 or 5 minutes. Whoever finds them the most times before the clock runs out wins! The clock stops while the
   car is driving, and while somebody who pressed their colour is answering. A tie means you both win.
 
+## Choose who you are!
+
+You fell out of the car at a rest stop, and now you're chasing it! Everybody has a power, and you can use it 3 times each game.
+Two players can be the same one.
+
+- 👨 **Dad, "It's a shortcut!"** Guess wrong and go again right away.
+- 👩 **Mom, "I asked for directions"** Get the next clue right now.
+- 👵 **Grandma, "Turn the music UP!"** Nobody else can guess for 5 seconds. In 1 player, it stops the clock.
+- 🧒 **Kid, "I spy..."** See the first letter of the country.
+- 👶 **Baby, "BLAAAAARP!"** Burp half of the wrong countries off the globe.
+- 🐶 **Dog, "Sniff sniff"** An arrow shows which way they went from the last stop.
+
 ## Ways to play
 
 - **1 player:** try to beat your best. It remembers your best time, and your most finds in Out of Time.
@@ -33,6 +45,6 @@ Play it at **https://verdeyengames.com/roadtrip/**, or open `index.html` in a br
 
 ## The files
 
-`countries.js` and `places.js` are the clues, `trip.js` plans the trip, `ui.js` is the screen, `online.js` is the online rooms `globe.js` draws the globe and `world.js` is the shape of every country
+`countries.js` and `places.js` are the clues, `trip.js` plans the trip, `ui.js` is the screen, `online.js` is the online rooms `family.js` is who you can be, `globe.js` draws the globe and `world.js` is the shape of every country
 (made by `tools/build-world.js` from Natural Earth, which is free for anybody to use).
 Run `npm test` to check that the places and trips are OK.

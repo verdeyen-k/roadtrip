@@ -67,6 +67,12 @@
   @keyframes say { from { transform:translateX(-50%) scale(.6); } }
   #buzz { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
   #buzz button { font-size:22px; padding:16px 8px; color:#fff; text-shadow:0 2px 0 var(--ink), 0 0 4px var(--ink); }
+  .about { flex-basis:100%; font-size:15px; line-height:1.25; opacity:.85; }
+  #lobbywho .about { text-align:center; }
+  #lobbywho button { font-size:26px; padding:5px 9px; }
+  #power { width:100%; margin-top:8px; min-height:56px; display:flex; align-items:center; justify-content:center; gap:10px; background:#7a3fd1; color:#fff; font-size:19px; }
+  #power .face { font-size:28px; line-height:1; }
+  #power .uses { font-size:15px; white-space:nowrap; }
   #msg { min-height:28px; font-size:19px; text-align:center; margin:6px 0; font-weight:600; }
   #quit { margin-top:8px; }
 
@@ -114,6 +120,7 @@
         <li>Wrong country? You wait 3 seconds, but you find out which way to go.</li>
         <li><b>Race to 10:</b> the first player to find the family 10 times wins!</li>
         <li><b>Out of Time:</b> find them the most times before the clock runs out! The clock stops while the car is driving.</li>
+        <li><b>Choose who you are!</b> Everybody in the family has a power, and you can use it 3 times each game. Two players can be the same one.</li>
         <li><b>Sharing one screen:</b> press your colour first, then press "They're here!" You can pick a country before that. If you're wrong, you're out until the next clue.</li>
         <li><b>1 player:</b> try to beat your own best.</li>
       </ul>
@@ -124,6 +131,7 @@
     <div>Room code:</div>
     <div id="code"></div>
     <div class="row mid" id="lobbymode"></div>
+    <div class="row mid" id="lobbywho"></div>
     <div id="here"></div>
     <button id="addbot">Add a computer</button>
     <div id="lobbymsg" role="status"></div>
@@ -137,6 +145,7 @@
     <div id="clues" class="panel"><h2 id="round"></h2><div id="cluelist" aria-live="polite"></div><div id="wait"></div></div>
     <div id="msg" role="status"></div>
     <div id="buzz"></div>
+    <button id="power"></button>
     </div>
     <div>
     <div id="map">
@@ -167,6 +176,7 @@
 <script src="countries.js"></script>
 <script src="places.js"></script>
 <script src="trip.js"></script>
+<script src="family.js"></script>
 <script src="globe.js"></script>
 <script src="online.js"></script>
 <script src="ui.js"></script>
