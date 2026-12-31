@@ -42,6 +42,7 @@
   .score.gone { opacity:.5; }
   #clues { min-height:128px; padding:10px 16px; margin-bottom:8px; }
   #clues h2 { margin:0 0 4px; font-size:20px; }
+  #round.hurry { color:#d3230c; }
   .clue { font-size:clamp(17px,2.4vw,21px); line-height:1.25; padding:3px 0; animation:pop .35s; }
   #wait { font-size:15px; opacity:.75; }
   @keyframes pop { from { transform:scale(.9); opacity:0; } }
@@ -93,6 +94,7 @@
   <div id="setup" class="panel">
     <div class="row"><b>Players:</b> <span class="row" id="count"></span></div>
     <div id="who"></div>
+    <div class="row"><b>Game:</b> <span class="row" id="mode"></span></div>
     <div id="best"></div>
     <div class="row mid"><button class="big" id="start">Hit the road!</button></div>
     <div class="online">
@@ -110,9 +112,10 @@
         <li>Read the clues. They get easier, and a new one comes every 10 seconds.</li>
         <li>Drag the globe to spin it, and pinch, scroll or press + to zoom in. Tap <b>any country in the world</b>, then press "They're here!"</li>
         <li>Wrong country? You wait 3 seconds, but you find out which way to go.</li>
-        <li><b>The first player to find the family 10 times wins!</b></li>
+        <li><b>Race to 10:</b> the first player to find the family 10 times wins!</li>
+        <li><b>Out of Time:</b> find them the most times before the clock runs out! The clock stops while the car is driving.</li>
         <li><b>Sharing one screen:</b> press your colour first, then press "They're here!" You can pick a country before that. If you're wrong, you're out until the next clue.</li>
-        <li><b>1 player:</b> find them 10 times as fast as you can.</li>
+        <li><b>1 player:</b> try to beat your own best.</li>
       </ul>
     </details>
   </div>
@@ -120,6 +123,7 @@
   <div id="lobby" class="panel" hidden>
     <div>Room code:</div>
     <div id="code"></div>
+    <div class="row mid" id="lobbymode"></div>
     <div id="here"></div>
     <button id="addbot">Add a computer</button>
     <div id="lobbymsg" role="status"></div>

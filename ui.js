@@ -11,6 +11,8 @@
   const FREEZE = 3, BUZZ = 12, SHOW = 4;   // seconds: after a wrong tap, to answer after pressing your colour, and showing where they were
 
   let setup = [{ color: 0, cpu: -1 }], localSetup = setup;   // cpu: -1 is a person, 0-4 is a computer level
+  const TIMES = [0, 2, 3, 5];   // minutes on the clock for Out of Time. 0 is the race to 10
+  let mins = 0;
   let net = null;   // online: { st, me, game }
   let run = 0, S = null;
 
@@ -23,12 +25,20 @@
   function dot(color) { const d = el('span', 'dot'); d.style.background = color; return d; }
 
   // ---------- Best time (1 player) ----------
-  const getBest = () => { try { return +localStorage.getItem('roadtrip-best') || 0; } catch (e) { return 0; } };
-  const setBest = t => { try { localStorage.setItem('roadtrip-best', t); } catch (e) { /* no saving here */ } };
+  // Out of Time keeps the most finds for each clock instead.
+  const bestKey = m => 'roadtrip-best' + (m ? '-' + m : '');
+  const getBest = m => { try { return +localStorage.getItem(bestKey(m)) || 0; } catch (e) { return 0; } };
+  const setBest = (m, t) => { try { localStorage.setItem(bestKey(m), t); } catch (e) { /* no saving here */ } };
 
   // ---------- Menu ----------
   function freeColor(from) { let c = from; do c = (c + 1) % COLORS.length; while (setup.some(s => s.color === c)); return c; }
+  const times = n => `${n} ${n === 1 ? 'time' : 'times'}`;
+  function modeButtons(now, pick) {
+    return [['Race to 10', !now, () => pick(0)], ['Out of Time ⏳', !!now, () => pick(now || 3)]].map(([t, on, fn]) => btn(t, fn, on ? 'on' : ''))
+      .concat(now ? TIMES.slice(1).map(m => btn(m + ' min', () => pick(m), now === m ? 'on' : '')) : []);
+  }
   function drawSetup() {
+    $('mode').replaceChildren(...modeButtons(mins, m => { mins = m; drawSetup(); }));
     $('count').replaceChildren(...[1, 2, 3, 4].map(n => btn(n, () => {
       while (setup.length < n) setup.push({ color: freeColor(setup.length - 1), cpu: 2 });
       setup.length = n; if (n === 1) setup[0].cpu = -1; drawSetup();
@@ -44,8 +54,9 @@
       }
       return row;
     }));
-    const best = getBest();
-    $('best').textContent = setup.length > 1 ? '' : 'Find them 10 times as fast as you can!' + (best ? ` Your best time: ${clock(best)}` : '');
+    const best = getBest(mins);
+    $('best').textContent = mins ? `Find them the most times in ${mins} minutes!` + (setup.length === 1 && best ? ` Your best: ${times(best)}` : '')
+      : setup.length > 1 ? 'The first to find them 10 times wins!' : 'Find them 10 times as fast as you can!' + (best ? ` Your best time: ${clock(best)}` : '');
   }
 
   // ---------- Starting and stopping ----------
@@ -53,7 +64,7 @@
   function start() { begin(Math.floor(Math.random() * 4294967296)); }
   function begin(seed) {
     run++;
-    S = { mode: net ? 'net' : people() > 1 ? 'share' : 'solo', trip: Trip.plan(seed), n: 0, scores: setup.map(() => 0), total: 0, phase: '', last: performance.now() };
+    S = { mode: net ? 'net' : people() > 1 ? 'share' : 'solo', trip: Trip.plan(seed), n: 0, scores: setup.map(() => 0), total: 0, mins: net ? (TIMES.includes(net.st.mins) ? net.st.mins : 0) : mins, phase: '', last: performance.now() };
     // Whoever is tapping when there's only one person on this device.
     S.me = net ? net.me : S.mode === 'solo' ? setup.findIndex(s => s.cpu < 0) : -1;
     screen('game'); $('quit').textContent = net ? 'Leave the room' : 'Back to menu';
@@ -82,13 +93,19 @@
   function drive() {
     S.phase = 'drive'; S.stop = S.trip.stop(S.n);
     S.out = new Set(); S.pick = null; Globe.show({ selected: null, found: null, region: null, wrong: S.out }); drawPick(); $('cluelist').replaceChildren(); $('wait').textContent = ''; $('msg').textContent = '';
-    $('round').textContent = `Stop number ${S.n + 1}`;
+    drawRound();
     drawScores(); setBuzz();
     const from = PLACES[S.stop.from];
     parkCar(from); Globe.fly(from.lat, from.lon, 1.6, S.n ? 0.6 : 0.01);
     say('VROOOOM!', S.n ? `They're leaving ${from.name}...` : `The trip starts in ${from.name}!`);
     later(1.6, () => { parkCar(null); Globe.fly(from.lat, from.lon, 1, 0.6); });
     later(2.2, hunt);
+  }
+
+  function drawRound() {
+    const left = S.mins * 60 - S.total;
+    $('round').textContent = `Stop number ${S.n + 1}` + (S.mins ? ` · ⏳ ${clock(Math.max(0, Math.ceil(left)))}` : setup.length === 1 ? ` · ⏱️ ${clock(S.total)}` : '');
+    $('round').classList.toggle('hurry', !!S.mins && left <= 15);
   }
 
   function hunt() {
@@ -134,12 +151,13 @@
       if (S.locked.size) { S.locked.clear(); setBuzz(); }
     }
     $('wait').textContent = S.shown < list.length ? `Next clue in ${Math.ceil(S.shown * Trip.CLUE_EVERY - S.t)}` : "That's all the clues!";
-    if (S.mode === 'solo' && setup.length === 1) $('round').textContent = `Stop number ${S.n + 1} · ⏱️ ${clock(S.total)}`;
+    drawRound();
     if (S.frozen > 0) {
       S.frozen -= dt; if (S.frozen <= 0) S.frozen = 0;
       drawPick();
     }
     if (net && !Online.isHost()) return;   // online, the room maker's device plays for the computers
+    if (S.mins && S.total >= S.mins * 60) { found(-1); return; }   // -1 means the time ran out
     const bot = S.bots.findIndex(t => t <= S.t);
     if (bot >= 0) { S.bots[bot] = Infinity; found(bot); }
   }
@@ -167,41 +185,43 @@
   function found(who) {
     if (!net) { show(who); return; }
     const id = run, n = S.n;
-    S.phase = 'asking'; setChoices(); $('msg').textContent = 'Checking who was first...';
+    S.phase = 'asking'; setChoices(); $('msg').textContent = who < 0 ? 'Time is up!' : 'Checking who was first...';
     Online.claim(n, who).then(ok => {
       if (id !== run || S.n !== n || S.phase !== 'asking') return;
       caughtUp();
       // If it didn't send, let them try again.
-      if (!ok) later(1.5, () => { if (S.n === n && S.phase === 'asking') { S.phase = 'hunt'; S.last = performance.now(); if (setup[who].cpu >= 0) S.bots[who] = S.t; $('msg').textContent = ''; setChoices(); } });
+      if (!ok) later(1.5, () => { if (S.n === n && S.phase === 'asking') { S.phase = 'hunt'; S.last = performance.now(); if (who >= 0 && setup[who].cpu >= 0) S.bots[who] = S.t; $('msg').textContent = ''; setChoices(); } });
     });
   }
   // Online: has somebody already won this round?
   function caughtUp() {
     if (!net || !(S.phase === 'hunt' || S.phase === 'asking')) return;
     const w = (net.st.wins || {})[S.n];
-    if (Number.isInteger(w) && setup[w]) show(w);
+    if (w === -1 || (Number.isInteger(w) && setup[w])) show(w);
   }
 
   function show(who) {
     const place = PLACES[S.stop.at];
-    S.phase = 'found'; S.buzz = null; S.scores[who]++;
+    S.phase = 'found'; S.buzz = null; if (who >= 0) S.scores[who]++;
     setChoices(); setBuzz(); drawScores(); $('wait').textContent = ''; $('msg').textContent = '';
     const a = PLACES[S.stop.from];
     S.trail.push([Globe.unit(a.lon, a.lat), Globe.unit(place.lon, place.lat)]); if (S.trail.length > 10) S.trail.shift();
     Globe.show({ selected: null, found: place.country, region: null }); parkCar(place); Globe.fly(place.lat, place.lon, 2.6, 1);
-    say(`${setup.length > 1 ? name(who) : 'You'} found them in ${place.name}! ${place.pic}${place.name.includes(place.country) || place.name.endsWith(', USA') ? '' : ` That's in ${place.country}!`}`, FAMILY[(S.n * 5 + S.stop.at) % FAMILY.length]);
-    later(SHOW, () => { if (S.scores[who] >= Trip.GOAL) finish(who); else { S.n++; drive(); } });
+    say(`${who < 0 ? "⏰ Out of time! They were" : (setup.length > 1 ? name(who) : 'You') + ' found them'} in ${place.name}! ${place.pic}${place.name.includes(place.country) || place.name.endsWith(', USA') ? '' : ` That's in ${place.country}!`}`, FAMILY[(S.n * 5 + S.stop.at) % FAMILY.length]);
+    later(SHOW, () => { if (who < 0 || (!S.mins && S.scores[who] >= Trip.GOAL)) finish(); else { S.n++; drive(); } });
   }
 
-  function finish(who) {
+  function finish() {
     S.phase = 'over';
     const row = el('div', 'row mid'), parts = [el('div', 'family', '👨👩🧒👶👵🐶')];
     if (setup.length === 1) {
-      const best = getBest(), won = !best || S.total < best;
-      if (won) setBest(S.total);
-      parts.push(el('h2', '', 'You found them 10 times!'), el('div', '', `Your time: ${clock(S.total)}`), el('div', '', won ? '🏆 That\'s your best time ever!' : `Your best time: ${clock(best)}`));
+      const best = getBest(S.mins), score = S.scores[0], won = S.mins ? score > best : !best || S.total < best;
+      if (won) setBest(S.mins, S.mins ? score : S.total);
+      if (S.mins) parts.push(el('h2', '', '⏰ Out of time!'), el('div', '', `You found them ${times(score)} in ${S.mins} minutes!`), el('div', '', won ? '🏆 That\'s your best ever!' : `Your best: ${times(best)}`));
+      else parts.push(el('h2', '', 'You found them 10 times!'), el('div', '', `Your time: ${clock(S.total)}`), el('div', '', won ? '🏆 That\'s your best time ever!' : `Your best time: ${clock(best)}`));
     } else {
-      parts.push(el('h2', '', `🏆 ${name(who)} wins!`));
+      const top = Math.max(...S.scores), tops = S.scores.map((n, i) => i).filter(i => S.scores[i] === top);
+      parts.push(el('h2', '', !top ? 'Nobody found them!' : tops.length > 1 ? `🏆 It's a tie! ${tops.map(name).join(' and ')} win!` : `🏆 ${name(tops[0])} wins!`));
       S.scores.map((n, i) => [n, i]).sort((a, b) => b[0] - a[0]).forEach(([n, i]) => { const r = el('div', 'score'); r.append(dot(hex(i)), `${name(i)} found them`, el('b', '', n), n === 1 ? 'time' : 'times'); parts.push(r); });
     }
     if (!net) row.append(btn('Play again', start, 'big'));
@@ -216,7 +236,7 @@
   function drawScores() {
     $('scores').replaceChildren(...setup.map((s, i) => {
       const r = el('div', 'score' + (seatGone(i) ? ' gone' : ''));
-      r.append(dot(hex(i)), name(i) + (net && i === net.me ? ' (you)' : s.cpu >= 0 ? ' 🤖' : seatGone(i) ? ' (left)' : ''), el('b', '', `${S.scores[i]}/${Trip.GOAL}`)); return r;
+      r.append(dot(hex(i)), name(i) + (net && i === net.me ? ' (you)' : s.cpu >= 0 ? ' 🤖' : seatGone(i) ? ' (left)' : ''), el('b', '', S.mins ? S.scores[i] : `${S.scores[i]}/${Trip.GOAL}`)); return r;
     }));
   }
   function drawBuzz() {
@@ -253,6 +273,8 @@
     const st = net.st, ids = Object.keys(st.players || {}), bots = Online.list(st.bots), host = Online.isHost(), total = ids.length + bots.length;
     if ($('lobby').hidden) screen('lobby');
     $('code').textContent = Online.code();
+    const m = TIMES.includes(st.mins) ? st.mins : 0;
+    $('lobbymode').replaceChildren(...(host ? modeButtons(m, Online.setMins) : [el('b', '', m ? `Out of Time ⏳ ${m} minutes` : 'Race to 10')]));
     $('here').replaceChildren(...ids.map(id => {
       const me = id === Online.myId, [label, color] = COLORS[st.players[id]] || COLORS[0], row = el('div', 'row'), d = me ? btn('', Online.nextColor, 'dot') : dot(color);
       d.style.background = color;
@@ -271,7 +293,7 @@
     $('lobbymsg').textContent = !host ? 'Waiting for the room maker to press GO!' : total < 2 ? 'Tell your friends the code!' : 'Press GO when everybody is here!';
   }
 
-  $('make').onclick = () => connect(() => Online.create(onRoom));
+  $('make').onclick = () => connect(() => Online.create(mins, onRoom));
   $('joinform').onsubmit = e => {
     e.preventDefault();
     const code = $('joincode').value.trim().toUpperCase();

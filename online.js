@@ -1,8 +1,8 @@
 // Online rooms for Rambunctious Road Trip. The room keeps a seed (so everybody chases the same car) and who won each
-// round. Whoever's answer gets to the room first wins the round. Players are only colours: no names and no chat.
+// round (-1 means the time ran out). Whoever's answer gets to the room first wins the round. Players are only colours: no names and no chat.
 (function (root) {
   'use strict';
-  const VERSION = 1, ROOMS = 'roadtrip/rooms', MAX = 4, COLORS = 8;
+  const VERSION = 2, ROOMS = 'roadtrip/rooms', MAX = 4, COLORS = 8;
   const NO_SERVER = "Can't reach the game server. Check the internet connection.";
   const db = root.firebase ? (firebase.initializeApp({
     apiKey: 'AIzaSyAsJboNGVuESMhkivllUD0o8MUB5LUCMRQ',
@@ -32,7 +32,7 @@
   }
   const nice = text => Object.assign(new Error(text), { nice: true });
 
-  async function create(onChange) {
+  async function create(mins, onChange) {
     if (!db) throw new Error(NO_SERVER);
     try {
       let code, ref;
@@ -40,7 +40,7 @@
         code = genCode(); ref = db.ref(`${ROOMS}/${code}`);
         if (!(await soon(ref.get())).exists()) break;
       }
-      await soon(ref.set({ host: myId, v: VERSION, created: firebase.database.ServerValue.TIMESTAMP, phase: 'lobby', players: { [myId]: 0 } }));
+      await soon(ref.set({ host: myId, v: VERSION, created: firebase.database.ServerValue.TIMESTAMP, phase: 'lobby', mins, players: { [myId]: 0 } }));
       ref.onDisconnect().remove();
       enter(code, ref, true, onChange);
     } catch (e) { throw new Error(friendly(e)); }
@@ -123,6 +123,7 @@
   root.Online = {
     myId, MAX, list, create, join, leave, nextColor, begin, claim,
     code: () => room && room.code, isHost: () => !!room && room.host,
+    setMins: mins => room && room.ref.child('mins').set(mins),
     setBots: bots => room && room.ref.child('bots').set(bots)
   };
 })(this);
