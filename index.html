@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rambunctious Road Trip</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚗</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#17324d; --sea:#7fd3f0; --land:#8ed16f; --sand:#fff6dd; --red:#ff5b45; --sun:#ffd23f; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--ink); background:var(--sun); font-family:'Fredoka', ui-rounded, system-ui, sans-serif; -webkit-user-select:none; user-select:none; }
+  [hidden] { display:none !important; }
+  .wrap { max-width:1120px; margin:0 auto; padding:12px 12px 24px; }
+  h1 { margin:0 0 10px; text-align:center; font-size:clamp(26px,6vw,50px); line-height:1; font-weight:700; color:#fff; -webkit-text-stroke:8px var(--ink); paint-order:stroke fill; }
+  .panel { background:var(--sand); border:4px solid var(--ink); border-radius:20px; padding:16px; }
+  button { font:600 18px 'Fredoka', sans-serif; color:var(--ink); background:#fff; border:3px solid var(--ink); border-radius:14px; padding:8px 14px; cursor:pointer; }
+  button:focus-visible { outline:4px solid #1f6fe0; outline-offset:2px; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.on { background:var(--ink); color:#fff; }
+  button.big { font-size:24px; padding:10px 30px; background:var(--red); color:#fff; }
+  select, input { font:600 17px 'Fredoka', sans-serif; padding:7px; border-radius:12px; border:3px solid var(--ink); background:#fff; color:var(--ink); }
+  input { width:92px; text-align:center; text-transform:uppercase; font-size:20px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .mid { justify-content:center; }
+  .dot { width:34px; height:34px; border-radius:50%; border:3px solid var(--ink); flex:none; padding:0; }
+
+  #setup, #lobby { max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:14px; font-size:18px; }
+  #who, #here { display:flex; flex-direction:column; gap:8px; }
+  .online { border-top:3px dashed var(--ink); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+  #neterror { min-height:22px; font-size:16px; }
+  #setup ul { margin:8px 0 0; padding-left:22px; font-size:16px; line-height:1.4; }
+  #setup summary { cursor:pointer; font-size:19px; }
+  #lobby { align-items:center; }
+  #code { font-size:60px; line-height:1; font-weight:700; letter-spacing:8px; -webkit-user-select:text; user-select:text; }
+
+  #scores { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-bottom:8px; }
+  .score { display:flex; align-items:center; gap:7px; padding:4px 12px 4px 6px; background:var(--sand); border:3px solid var(--ink); border-radius:14px; font-size:18px; }
+  .score .dot { width:22px; height:22px; }
+  .score b { font-size:24px; }
+  .score.gone { opacity:.5; }
+  #clues { min-height:128px; padding:10px 16px; margin-bottom:8px; }
+  #clues h2 { margin:0 0 4px; font-size:20px; }
+  .clue { font-size:clamp(17px,2.4vw,21px); line-height:1.25; padding:3px 0; animation:pop .35s; }
+  #wait { font-size:15px; opacity:.75; }
+  @keyframes pop { from { transform:scale(.9); opacity:0; } }
+
+  #map { position:relative; width:100%; aspect-ratio:1080/426; border:4px solid var(--ink); border-radius:20px; overflow:hidden; background:var(--sea); }
+  #map > svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #land { fill:var(--land); stroke:#4f9a3a; stroke-width:1.5; }
+  #trail path { fill:none; stroke:#fff; stroke-width:3; stroke-dasharray:7 6; }
+  .pin { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; padding:0; border-radius:50%; background:#fff; font-size:16px; line-height:1; z-index:2; }
+  .pin:hover:not(:disabled), .spot:hover:not(:disabled) { background:var(--sun); }
+  .pin:disabled { opacity:.95; }
+  .spot:disabled { opacity:.75; }
+  .pin.no { background:#9fb3bf; opacity:.55; }
+  .pin.yes { background:var(--sun); font-size:20px; transform:scale(1.35); opacity:1; z-index:4; }
+  .spot.yes { background:var(--sun); opacity:1; }
+  .spot.no { text-decoration:line-through; opacity:.45; }
+  #car { position:absolute; width:74px; margin:-50px 0 0 -37px; z-index:3; pointer-events:none; transition:left 1.1s ease-in-out, top 1.1s ease-in-out, opacity .4s; }
+  #car.jump { transition:none; }
+  #car svg { width:100%; display:block; animation:wobble .3s infinite alternate; }
+  #car.hide { opacity:0; }
+  @keyframes wobble { from { transform:rotate(-4deg); } to { transform:rotate(4deg) translateY(-3px); } }
+  #say { position:absolute; left:50%; top:8px; transform:translateX(-50%); width:max-content; max-width:92%; z-index:5; text-align:center; padding:8px 16px; font-size:clamp(15px,2.4vw,21px); animation:say .3s; }
+  #say b { display:block; font-size:1.2em; }
+  @keyframes say { from { transform:translateX(-50%) scale(.6); } }
+  #spots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:8px; }
+  .spot { font-size:16px; padding:8px 8px; line-height:1.1; text-align:left; display:flex; gap:7px; align-items:center; min-height:46px; }
+  .spot i { font-style:normal; flex:none; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:13px; background:var(--ink); color:#fff; font-size:14px; }
+  #buzz { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+  #buzz button { font-size:22px; padding:16px 8px; color:#fff; text-shadow:0 2px 0 var(--ink), 0 0 4px var(--ink); }
+  #msg { min-height:28px; font-size:19px; text-align:center; margin:6px 0; font-weight:600; }
+  #quit { margin-top:8px; }
+
+  .over { position:fixed; inset:0; background:rgba(16,40,64,.72); display:flex; align-items:center; justify-content:center; padding:16px; z-index:9; }
+  .over .panel { max-width:460px; width:100%; max-height:92vh; overflow:auto; text-align:center; display:flex; flex-direction:column; gap:12px; align-items:center; font-size:19px; }
+  .over h2 { margin:0; font-size:32px; }
+  .family { font-size:38px; line-height:1.1; }
+  @media (max-width:760px) {
+    #map { border-radius:12px; border-width:3px; }
+    .pin { width:25px; height:25px; margin:-12px 0 0 -12px; font-size:13px; border-width:2px; }
+    #car { width:52px; margin:-36px 0 0 -26px; }
+    #spots { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .spot { font-size:14px; min-height:44px; padding:5px 6px; }
+    #clues { padding:8px 12px; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Rambunctious Road Trip</h1>
+
+  <div id="setup" class="panel">
+    <div class="row"><b>Players:</b> <span class="row" id="count"></span></div>
+    <div id="who"></div>
+    <div id="best"></div>
+    <div class="row mid"><button class="big" id="start">Hit the road!</button></div>
+    <div class="online">
+      <b>Play online with friends</b>
+      <div class="row">
+        <button id="make">Make a room</button>
+        <form id="joinform" class="row"><input id="joincode" maxlength="4" placeholder="CODE" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+      </div>
+      <div id="neterror" role="status"></div>
+    </div>
+    <details>
+      <summary><b>How to play</b></summary>
+      <ul>
+        <li>A very noisy family is driving across the world. Find out where they stopped!</li>
+        <li>Read the clues. They get easier, and a new one comes every 8 seconds.</li>
+        <li>Tap the right number on the map, or the name under it. The car usually stops somewhere near where it was last.</li>
+        <li>Wrong place? You have to wait 3 seconds.</li>
+        <li><b>The first player to find the family 10 times wins!</b></li>
+        <li><b>Sharing one screen:</b> press your colour first, then tap the place. If you're wrong, you're out until the next clue.</li>
+        <li><b>1 player:</b> find them 10 times as fast as you can.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div id="lobby" class="panel" hidden>
+    <div>Room code:</div>
+    <div id="code"></div>
+    <div id="here"></div>
+    <button id="addbot">Add a computer</button>
+    <div id="lobbymsg" role="status"></div>
+    <div class="row mid"><button id="go" class="big">GO!</button><button id="lobbyleave">Leave</button></div>
+  </div>
+
+  <div id="game" hidden>
+    <div id="scores"></div>
+    <div id="clues" class="panel"><h2 id="round"></h2><div id="cluelist" aria-live="polite"></div><div id="wait"></div></div>
+    <div id="map">
+      <svg viewBox="0 0 1080 426" aria-hidden="true"><path id="land"/><g id="trail"></g></svg>
+      <div id="pins"></div>
+      <div id="car" class="hide" aria-hidden="true">
+        <svg viewBox="0 0 120 80">
+          <rect x="34" y="4" width="22" height="14" rx="3" fill="#a5673f" stroke="#17324d" stroke-width="3"/><rect x="58" y="8" width="26" height="10" rx="3" fill="#9b51e0" stroke="#17324d" stroke-width="3"/>
+          <path d="M8 60V44q0-6 8-8l12-3 10-13q2-3 6-3h38q5 0 8 4l12 14q10 2 10 10v15z" fill="#ff5b45" stroke="#17324d" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M36 35l9-11h15v11zM65 35V24h15l10 11z" fill="#d8f4ff" stroke="#17324d" stroke-width="3" stroke-linejoin="round"/>
+          <text x="50" y="35" font-size="12" text-anchor="middle">👩</text><text x="74" y="35" font-size="12" text-anchor="middle">🐶</text>
+          <circle cx="32" cy="62" r="11" fill="#17324d"/><circle cx="32" cy="62" r="4" fill="#fff"/><circle cx="90" cy="62" r="11" fill="#17324d"/><circle cx="90" cy="62" r="4" fill="#fff"/>
+          <circle cx="108" cy="47" r="4" fill="#ffd23f"/>
+        </svg>
+      </div>
+      <div id="say" class="panel" role="status" hidden></div>
+    </div>
+    <div id="msg" role="status"></div>
+    <div id="buzz"></div>
+    <div id="spots"></div>
+    <button id="quit"></button>
+  </div>
+</div>
+<div id="over" class="over" hidden><div class="panel" id="overbox"></div></div>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="world.js"></script>
+<script src="places.js"></script>
+<script src="trip.js"></script>
+<script src="online.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
